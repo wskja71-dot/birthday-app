@@ -150,9 +150,9 @@ button:disabled{opacity:.5;cursor:default}input[type=text],.ci,#mi-name{font-siz
         <div id="dimodePanel" hidden>
           <button class="btn-gen" type="button" id="dimodeCopy">디모데 검색용 이름 복사</button>
           <div id="dimodeNote" role="status" class="hint"></div>
-          <details><summary class="hint">아이폰에서 디모데교회관리도 함께 열기</summary>
-          <small>아이폰 단축어 앱에서 + → ‘앱 열기’ → ‘디모데교회관리’를 선택하세요. 단축어 이름을 띄어쓰기 없이 ‘디모데열기’로 저장한 뒤 아래를 체크하세요.</small>
-          <label><input id="dimodeAuto" type="checkbox"> 이름 복사 후 ‘디모데열기’ 단축어 실행</label>
+          <details><summary class="hint">DimodeW 연결 설정</summary>
+          <small>아이폰에 저장된 ‘DimodeW 앱 열기’를 실행합니다. 단축어를 찾지 못하면 단축어 앱에서 같은 이름으로 저장되어 있는지 확인하세요.</small>
+          <label><input id="dimodeAuto" type="checkbox"> 이름 복사 후 ‘DimodeW 앱 열기’ 단축어 실행</label>
           <small>디모데의 교인 검색창을 길게 누르고 붙여넣으세요. 이름만 복사되며 문자 발송으로 기록되지 않습니다.</small></details>
         </div>
       </div>
@@ -554,10 +554,11 @@ function smsNumber(value){
 function draftLink(phone,msg,apple){
  return 'sms:'+phone+(apple?'&':'?')+'body='+encodeURIComponent(msg)
 }
-const dimodePref='birthday-dimode-open-v1';
-try{$('dimodeAuto').checked=localStorage.getItem(dimodePref)==='yes'}catch{}
+const dimodePref='birthday-dimode-w-v2';
+$('dimodeAuto').checked=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
+try{const pref=localStorage.getItem(dimodePref);if(pref!==null&&pref!==undefined)$('dimodeAuto').checked=pref==='yes'}catch{}
 function dimodeLabel(){
- $('dimodeCopy').textContent=$('dimodeAuto').checked?'이름 복사하고 디모데 열기':'디모데 검색용 이름 복사'
+ $('dimodeCopy').textContent=$('dimodeAuto').checked?'이름 복사하고 DimodeW 열기':'디모데 검색용 이름 복사'
 }
 dimodeLabel();
 $('dimodeAuto').onchange=()=>{
@@ -580,7 +581,7 @@ $('dimodeCopy').onclick=async()=>{
  $('dimodeNote').textContent=copied?name+' · 이름을 복사했습니다. 디모데 교인 검색창에 붙여넣으세요.':'복사할 이름을 길게 눌러 주세요. '+name;
  if(copied&&auto){
   const link=document.createElement('a');
-  link.href='shortcuts://run-shortcut?name='+encodeURIComponent('디모데열기');
+  link.href='shortcuts://run-shortcut?name='+encodeURIComponent('DimodeW 앱 열기');
   document.body.append(link);link.click();link.remove()
  }
 };
