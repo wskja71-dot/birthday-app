@@ -530,7 +530,7 @@ async function transform(bytes,codec){
 async function fingerprint(bytes){
  return new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)).slice(0,10)
 }
-async function frames(members){
+async function makeTransferFrames(members){
  const bytes=await transform(new TextEncoder().encode(JSON.stringify({members})),new CompressionStream('gzip'));
  const mark=await fingerprint(bytes),n=Math.ceil(bytes.length/390);
  if(!n||n>120)throw Error();
@@ -546,7 +546,7 @@ $('showCodes').onclick=async()=>{
  if(!data.members.length)return;
  const token=startPair('아이폰으로 명단 보내기','아이폰에서 같은 사이트의 ‘카메라로 명단 받기’를 누르세요. 바뀌는 QR 전체가 보이도록 비추세요. 연락처가 포함되어 있으니 다른 사람에게 보여주지 마세요.');
  try{
-  const seq=await frames(data.members);if(token!==run)return;
+  const seq=await makeTransferFrames(data.members);if(token!==run)return;
   let i=0;$('showFrame').hidden=false;
   function next(){
    if(token!==run)return;paintFrame(seq[i]);
@@ -554,7 +554,7 @@ $('showCodes').onclick=async()=>{
    i=(i+1)%seq.length;loop=setTimeout(next,480)
   }
   next()
- }catch(e){if(token===run)failPair('코드를 만들지 못했습니다. 최신 Chrome에서 다시 열어 주세요.')}
+ }catch(e){if(token===run)failPair('코드를 만들지 못했습니다. 새로고침 후 다시 시도해 주세요. (' + e.name + ' · ' + (typeof window.drawCode) + ')')}
 };
 async function collect(packet,state){
  if(!packet||packet.length<17||packet.length>406||packet[0]!==66||packet[1]!==68||packet[2]!==89||packet[3]!==1)return;
