@@ -75,6 +75,7 @@ button:disabled{opacity:.5;cursor:default}input[type=text],.ci,#mi-name{font-siz
 #act .btn-gen{width:auto}.active{box-shadow:inset 0 0 0 1px #684725}
 @media(min-width:650px){#choices{grid-template-columns:repeat(5,1fr)}}
 #file{width:100%;font-size:14px;margin-bottom:8px}#file::file-selector-button{background:var(--brown);border:none;border-radius:8px;color:white;padding:12px 14px;font-weight:600;cursor:pointer;margin-right:10px}
+.sms-row{margin-top:14px}.sms-row label{font-size:14px;font-weight:600}.sms-row input{padding:10px}.sms-row button{font-size:16px;padding:14px}
 </style>
 </head>
 <body>
@@ -91,7 +92,7 @@ button:disabled{opacity:.5;cursor:default}input[type=text],.ci,#mi-name{font-siz
 <small>명단은 이 브라우저에만 저장됩니다. 다른 기기에서 이어 쓰려면 ‘명단과 발송 기록 백업’으로 저장한 파일을 새 기기에서 선택하세요.</small>
 <label for="file">명단 또는 백업 파일 선택 (.json)</label><input id="file" type="file" accept=".json,application/json">
 <details><summary class="hint">엑셀에서 명단 붙여넣기</summary>
-<small>첫 줄에 이름, 생일(또는 생년월일), 직분, 자녀 이름을 넣어 표를 복사하세요. 이름과 생일만 필수입니다. 날짜 예시 3/7, 1990-03-07. 자녀는 성을 빼고 쉼표로 구분하세요. 전체 명단을 교체하며 발송 기록은 유지합니다.</small>
+<small>첫 줄에 이름, 생일(또는 생년월일), 직분, 자녀 이름, 휴대폰을 넣어 표를 복사하세요. 이름과 생일만 필수입니다. 날짜 예시 3/7, 1990-03-07. 자녀는 성을 빼고 쉼표로 구분하세요. 전체 명단을 교체하며 발송 기록은 유지합니다.</small>
 <textarea id="sheet" class="ci" rows="4" aria-label="엑셀 내용"></textarea><button class="btn-copy" id="apply">변경 사항 확인</button></details>
 <button class="btn-copy" id="backup">명단과 발송 기록 백업</button><div class="hint" id="notice" role="status"></div></details>
 <div class="box">
@@ -160,7 +161,12 @@ button:disabled{opacity:.5;cursor:default}input[type=text],.ci,#mi-name{font-siz
 </div></div>
 <section class="card"><div class="card-head" id="heading">보내실 문구</div><div class="card-body">
 <textarea class="msg-out" id="mo" aria-label="보내실 문구 직접 수정" rows="13"></textarea>
-<small>문구를 직접 고친 뒤 복사하세요. 카카오톡에서 보내신 다음 ‘발송 완료’를 눌러 주세요.</small>
+<div class="sms-row">
+<label for="mobile" id="recipient">받는 사람</label>
+<input id="mobile" class="ci" type="tel" inputmode="tel" autocomplete="off" placeholder="휴대폰 번호 또는 메시지 앱에서 선택">
+<button class="btn-gen" type="button" id="sms" disabled>문자 앱에서 열기</button>
+<small>번호와 내용을 확인한 뒤 메시지 앱에서 전송하세요. 전송 후 여기로 돌아와 ‘발송 완료’를 눌러 주세요.</small>
+</div>
 <div id="act"><button class="btn-gen" id="cb">문구 복사</button><button class="btn-copy" id="done">발송 완료</button></div>
 <div id="status" role="status" class="hint"></div>
 <details id="history"><summary>이전 발송 문구 보기</summary><div id="past" class="hint"></div></details>
@@ -296,6 +302,28 @@ function render(){
  doSearch()
 }
 function ok(){return $('mo').value===original||confirm('직접 수정한 문구를 새 문구로 바꿀까요?')}
+function smsNumber(value){
+ const n=(value||'').trim().replace(/[ .()-]/g,'').replace(/^\+82(?:0)?10/,'010');
+ return /^010\d{8}$/.test(n)?n:''
+}
+function draftLink(phone,msg,apple){
+ return 'sms:'+phone+(apple?'&':'?')+'body='+encodeURIComponent(msg)
+}
+function recipient(){
+ $('mobile').value=sel?.[4]||'';
+ $('recipient').textContent=sel?'받는 사람 · '+sel[0]+' '+getTitle(sel):'받는 사람 · 교인을 먼저 선택하세요';
+ $('sms').disabled=$('mobile').disabled=!sel;
+}
+$('sms').onclick=()=>{
+ if(!sel)return;
+ const msg=$('mo').value,raw=$('mobile').value.trim(),phone=smsNumber(raw);
+ if(!msg.trim()){$('status').textContent='보낼 내용을 입력하세요.';$('mo').focus();return}
+ if(raw&&!phone){$('status').textContent='010 휴대폰 번호를 확인하거나 비워 두고 메시지 앱에서 선택하세요.';$('mobile').focus();return}
+ const apple=/iPhone|iPad|iPod|Macintosh/i.test(navigator.userAgent);
+ const link=document.createElement('a');link.href=draftLink(phone,msg,apple);
+ $('status').textContent='메시지 앱에서 전송 여부를 확인하세요. 본문이 비어 있다면 문구 복사를 이용하세요.';
+ document.body.append(link);link.click();link.remove()
+};
 function pickManual(){
  const name=$('mi-name').value.trim();
  if(!name)return $('mi-name').focus();
@@ -303,7 +331,7 @@ function pickManual(){
 }
 function pick(p,y){
  if(!ok())return;
- sel=p;occasion=y;first=false;
+ sel=p;recipient();occasion=y;first=false;
  timing=p[1]&&birthday(p,y)<now?'지난 후':'당일';
  const prev=record(sel,y-1), current=record(sel,y);
  topic=current?current.topic:prev?(prev.topic+1)%themes.length:0;
@@ -388,8 +416,12 @@ function normalize(date){
 function importData(obj){
  if(!Array.isArray(obj?.members)||(!obj.members.length&&!Object.keys(obj.sent||{}).length))throw Error('명단이 비어 있습니다.');
  const ids=new Set(),members=obj.members.map((r,i)=>{
-  if(!Array.isArray(r)||r.length!==4||!r.every(v=>typeof v==='string')||!r[0].trim()||!normalize(r[1]))throw Error((i+2)+'행의 이름과 생일을 확인하세요.');
+  if(!Array.isArray(r)||![4,5].includes(r.length)||!r.every(v=>typeof v==='string')||!r[0].trim()||!normalize(r[1]))throw Error((i+2)+'행의 이름과 생일을 확인하세요.');
   const p=[r[0].trim(),normalize(r[1]),r[2].trim().replace(/님$/,''),r[3].trim()];
+  if(r[4]?.trim()){
+   const phone=smsNumber(r[4]);if(!phone)throw Error((i+2)+'행 휴대폰 번호를 확인하세요. 010 번호를 입력하거나 비워 주세요.');
+   p.push(phone.replace(/(\d{3})(\d{4})(\d{4})/,'$1-$2-$3'))
+  }
   const k=id(p,0);if(ids.has(k))throw Error((i+2)+'행의 이름과 생일이 중복됩니다. 동명이인은 이름을 구분해 주세요.');ids.add(k);return p
  });
  const sent={...data.sent};
@@ -399,11 +431,23 @@ function importData(obj){
   if(!sent[k])sent[k]=v
  }
  const old=new Map(data.members.map(p=>[id(p,0),p]));
+ if(obj.contactSetup===1&&old.size){
+  const phones=new Map(members.filter(p=>p[4]).map(p=>[id(p,0),p[4]]));
+  const merged=data.members.map(p=>!p[4]&&phones.has(id(p,0))?[...p.slice(0,4),phones.get(id(p,0))]:p);
+  const count=merged.filter((p,i)=>p!==data.members[i]).length;
+  if(!count){$('notice').textContent='새로 연결할 번호가 없습니다.';return}
+  if(!confirm('이름과 생일이 일치하는 '+count+'명의 빈 휴대폰 번호를 채울까요? 기존 명단과 발송 기록은 유지합니다.'))return;
+  if(save({...data,members:merged})){
+   if(sel){const previous=sel;sel=merged.find(p=>id(p,0)===id(previous,0))||previous;if(!$('mobile').value)recipient()}
+   render();$('notice').textContent=count+'명의 휴대폰 번호를 연결했습니다.'
+  }return
+ }
+ if(obj.contactSetup!==1)members.forEach(p=>{const saved=old.get(id(p,0));if(!p[4]&&saved?.[4])p[4]=saved[4]});
  const add=members.filter(p=>!old.has(id(p,0))).length;
  const changed=members.filter(p=>old.has(id(p,0))&&JSON.stringify(old.get(id(p,0)))!==JSON.stringify(p)).length;
  if(!ok()||!confirm('총 '+members.length+'명 · 추가 '+add+'명 · 변경 '+changed+'명 · 제외 '+(old.size+add-members.length)+'명\n전체 명단을 교체할까요? 기존 발송 기록은 유지합니다.'))return;
  if(save({members,sent})){
-  sel=null;$('sheet').value='';$('ci').value='';$('family').textContent='';$('si').value='';timing='당일';first=false;topic=0;
+  sel=null;recipient();$('sheet').value='';$('ci').value='';$('family').textContent='';$('si').value='';timing='당일';first=false;topic=0;
   $('notice').textContent=members.length+'명을 불러왔습니다.';render();generate()
  }
 }
@@ -411,7 +455,7 @@ $('apply').onclick=()=>{
  try{
   const [head,...rows]=$('sheet').value.trim().split(/\r?\n/).map(l=>l.split('\t').map(x=>x.trim()));
   const at=(...keys)=>head.findIndex(h=>keys.includes(h.replace(/\s/g,'')));
-  const cols=[at('이름','성명'),at('생일','생년월일','생일(양력)'),at('직분','직책'),at('자녀','자녀이름')];
+  const cols=[at('이름','성명'),at('생일','생년월일','생일(양력)'),at('직분','직책'),at('자녀','자녀이름'),at('휴대폰','휴대전화','핸드폰','연락처','전화번호','휴대폰번호')];
   if(cols[0]<0||cols[1]<0)throw Error('이름과 생일 제목 줄도 함께 복사해 주세요.');
   importData({members:rows.filter(r=>r.some(Boolean)).map(r=>cols.map(i=>r[i]||''))})
  }catch(e){$('notice').textContent=e.message}
@@ -433,6 +477,6 @@ function refresh(){
  now=d;render()
 }
 window.addEventListener('focus',refresh);setInterval(refresh,60000);
-render();generate()
+recipient();render();generate()
 </script>
 </body></html>
