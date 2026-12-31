@@ -148,12 +148,18 @@ button:disabled{opacity:.5;cursor:default}input[type=text],.ci,#mi-name{font-siz
       <div class="card-body">
         <div id="pinfo" style="color:var(--muted);font-size:0.85rem;text-align:center;padding:16px 0">교인을 선택하세요</div>
         <div id="dimodePanel">
-          <button class="btn-gen" type="button" id="dimodeCopy">디모데 검색용 이름 복사</button>
+          <a class="btn-gen" style="display:block;text-align:center;text-decoration:none;touch-action:manipulation" id="dimodeCopy" href="#dimodeNote">이름 복사하고 DimodeW 열기</a>
           <div id="dimodeNote" role="status" class="hint"></div>
+          <div id="dimodeTools" hidden>
+            <button type="button" class="btn-copy" id="justName">이름만 복사</button>
+            <a id="justOpen" class="btn-copy" style="display:inline-block;text-decoration:none">단축어만 실행</a>
+            <small>반응이 없으면 Safari에서 이 페이지를 열고 ‘단축어만 실행’을 누르세요. 단축어를 찾을 수 없다면 아래에서 이름을 확인하세요.</small>
+          </div>
           <details><summary class="hint">DimodeW 연결 설정</summary>
-          <small>아이폰에 저장된 ‘DimodeW 앱 열기’를 실행합니다. 단축어를 찾지 못하면 단축어 앱에서 같은 이름으로 저장되어 있는지 확인하세요.</small>
-          <label><input id="dimodeAuto" type="checkbox"> 이름 복사 후 ‘DimodeW 앱 열기’ 단축어 실행</label>
-          <small>디모데의 교인 검색창을 길게 누르고 붙여넣으세요. 이름만 복사되며 문자 발송으로 기록되지 않습니다.</small></details>
+          <label><input id="dimodeAuto" type="checkbox"> 이름 복사 후 단축어 실행</label>
+          <label for="shortcutTitle" class="hint">아이폰에 저장된 단축어 이름</label>
+          <input id="shortcutTitle" class="ci" value="DimodeW 앱 열기" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="90">
+          <small>단축어 앱의 ‘모든 단축어’에서 실제 이름과 띄어쓰기를 확인하세요. 이름을 바꾸면 이 브라우저에 저장됩니다. 교인 이름은 디모데 검색창에 붙여넣으세요.</small></details>
         </div>
       </div>
     </div>
@@ -555,38 +561,52 @@ function draftLink(phone,msg,apple){
  return 'sms:'+phone+(apple?'&':'?')+'body='+encodeURIComponent(msg)
 }
 const dimodePref='birthday-dimode-w-v2';
+const dNameKey='birthday-dimode-title';
+const shortcutDefault='DimodeW 앱 열기';
 $('dimodeAuto').checked=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
-try{const pref=localStorage.getItem(dimodePref);if(pref!==null&&pref!==undefined)$('dimodeAuto').checked=pref==='yes'}catch{}
+try{
+ const pref=localStorage.getItem(dimodePref);
+ if(pref!=null)$('dimodeAuto').checked=pref==='yes';
+ $('shortcutTitle').value=localStorage.getItem(dNameKey)||shortcutDefault
+}catch{}
 function dimodeLabel(){
- $('dimodeCopy').textContent=$('dimodeAuto').checked?'이름 복사하고 DimodeW 열기':'디모데 검색용 이름 복사'
+ const auto=$('dimodeAuto').checked;
+ const title=($('shortcutTitle').value||'').trim()||shortcutDefault;
+ const url='shortcuts://run-shortcut?name='+encodeURIComponent(title);
+ $('justOpen').href=url;
+ $('dimodeCopy').href=sel&&auto?url:'#dimodeNote';
+ $('dimodeCopy').textContent=auto?'이름 복사하고 DimodeW 열기':'디모데 검색용 이름 복사';
+ $('dimodeCopy').style.opacity=sel?'1':'0.65'
 }
-dimodeLabel();
-$('dimodeAuto').onchange=()=>{
+$('dimodeAuto').onchange=$('shortcutTitle').oninput=()=>{
  dimodeLabel();
- try{localStorage.setItem(dimodePref,$('dimodeAuto').checked?'yes':'no')}catch{}
+ try{localStorage.setItem(dimodePref,$('dimodeAuto').checked?'yes':'no');localStorage.setItem(dNameKey,$('shortcutTitle').value.trim())}catch{}
 };
-$('dimodeCopy').onclick=async()=>{
- if(!sel)return;
- const name=sel[0].trim(),selected=sel,auto=$('dimodeAuto').checked;
- if(!name)return;
+let copyRound=0;
+function copyDimodeName(event){
+ const launch=event.currentTarget===$('dimodeCopy')&&$('dimodeAuto').checked;
+ if(!launch||!sel)event.preventDefault();
+ if(!sel){$('dimodeNote').textContent='먼저 생일자 이름을 눌러 주세요.';return}
+ const name=sel[0].trim(),round=++copyRound;
+ $('dimodeTools').hidden=false;
+ const note=$('dimodeNote');
+ note.textContent=name+' · '+(launch?'단축어 실행을 요청했습니다.':'이름을 복사하고 있습니다.');
+ const result=ok=>{
+  if(round===copyRound)note.textContent=ok?name+' · 이름 복사 완료. 디모데 검색창에 붙여넣으세요.':name+' · 복사가 차단되었습니다. 이름만 복사를 눌러 주세요.'
+ };
  let copied=false;
- if(auto||!navigator.clipboard?.writeText){
-  const box=document.createElement('textarea');box.value=name;box.readOnly=true;
-  box.style.cssText='position:fixed;top:0;left:0;opacity:0;font-size:16px';
+ try{
+  const box=document.createElement('textarea');
+  box.value=name;box.readOnly=true;box.style.cssText='position:fixed;top:0;left:0;opacity:0;font-size:16px';
   document.body.append(box);
-  try{box.focus();box.select();box.setSelectionRange(0,name.length);copied=document.execCommand('copy')}catch{}finally{box.remove()}
- }
- if(!copied){try{await navigator.clipboard.writeText(name);copied=true}catch{}}
- if(sel!==selected)return;
- $('dimodeNote').textContent=copied?name+' · 이름을 복사했습니다. 디모데 교인 검색창에 붙여넣으세요.':'복사할 이름을 길게 눌러 주세요. '+name;
- if(copied&&auto){
-  const link=document.createElement('a');
-  link.href='shortcuts://run-shortcut?name='+encodeURIComponent('DimodeW 앱 열기');
-  document.body.append(link);link.click();link.remove()
- }
-};
+  try{box.focus({preventScroll:true});box.select();box.setSelectionRange(0,name.length);copied=document.execCommand('copy')}finally{box.remove()}
+ }catch{}
+ if(copied){result(true);return}
+ try{navigator.clipboard.writeText(name).then(()=>result(true),()=>result(false))}catch{result(false)}
+}
+$('dimodeCopy').onclick=$('justName').onclick=copyDimodeName;
 function recipient(){
- $('dimodeCopy').disabled=!sel;
+ ++copyRound;dimodeLabel();$('dimodeTools').hidden=!sel;
  $('dimodeNote').textContent=sel?'':'위에서 이름을 선택하면 디모데 버튼이 활성화됩니다.';
  $('mobile').value=sel?.[4]||'';
  $('recipient').textContent=sel?'받는 사람 · '+sel[0]+' '+getTitle(sel):'받는 사람 · 교인을 먼저 선택하세요';
