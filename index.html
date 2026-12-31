@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>청장년 생일 축하</title>
@@ -76,6 +76,7 @@ button:disabled{opacity:.5;cursor:default}input[type=text],.ci,#mi-name{font-siz
 @media(min-width:650px){#choices{grid-template-columns:repeat(5,1fr)}}
 #file{width:100%;font-size:14px;margin-bottom:8px}#file::file-selector-button{background:var(--brown);border:none;border-radius:8px;color:white;padding:12px 14px;font-weight:600;cursor:pointer;margin-right:10px}
 .sms-row{margin-top:14px}.sms-row label{font-size:14px;font-weight:600}.sms-row input{padding:10px}.sms-row button{font-size:16px;padding:14px}
+#pair{margin:auto;width:min(94vw,665px);max-height:96dvh;padding:16px;border:0;border-radius:16px;color:var(--text);text-align:center}#pair::backdrop{background:#23180ecc}#pairHint,#pairProgress{font-size:14px;line-height:1.5;margin:8px 0;word-break:keep-all}#pairProgress{font-weight:700}#showFrame,#camera{width:min(100%,58dvh);aspect-ratio:1;object-fit:cover;height:auto}#showFrame{image-rendering:pixelated}#devices button{min-height:42px}#devices [hidden]{display:none}#deviceHelp{margin-bottom:0}
 </style>
 </head>
 <body>
@@ -88,6 +89,22 @@ button:disabled{opacity:.5;cursor:default}input[type=text],.ci,#mi-name{font-siz
     <h2>🎉 오늘 생일인 교인</h2>
     <div class="chips" id="todayList"><span class="no-bday">불러오는 중...</span></div>
   </div>
+<div class="box" id="devices">
+<strong id="deviceTitle">기기 연결</strong>
+<div class="opt-row" style="margin-top:8px">
+<button class="btn-s" id="receive">카메라로 명단 받기</button>
+<button class="ob" id="showCodes">아이폰으로 명단 보내기</button>
+</div>
+<small id="deviceHelp" role="status"></small>
+<dialog id="pair">
+<h3 id="pairTitle">기기 연결</h3>
+<p id="pairHint"></p>
+<canvas id="showFrame" hidden></canvas>
+<video id="camera" autoplay muted playsinline hidden></video>
+<div id="pairProgress"></div>
+<button class="btn-gen" id="stopPair">닫기</button>
+</dialog>
+</div>
 <details class="box" id="manage"><summary id="count">명단 관리</summary>
 <small>명단은 이 브라우저에만 저장됩니다. 다른 기기에서 이어 쓰려면 ‘명단과 발송 기록 백업’으로 저장한 파일을 새 기기에서 선택하세요.</small>
 <label for="file">명단 또는 백업 파일 선택 (.json)</label><input id="file" type="file" accept=".json,application/json">
@@ -171,6 +188,7 @@ button:disabled{opacity:.5;cursor:default}input[type=text],.ci,#mi-name{font-siz
 <div id="status" role="status" class="hint"></div>
 <details id="history"><summary>이전 발송 문구 보기</summary><div id="past" class="hint"></div></details>
 </div></section></div>
+<script src="/device-qr.js"></script>
 <script>
 const themes=[
  [
@@ -292,8 +310,13 @@ function chMonth(n){
 }
 function render(){
  const all=data.members;
- $('count').textContent='명단 관리 · '+all.length+'명';
- list($('todayList'),all.filter(p=>birthday(p,+now.slice(0,4))===now),+now.slice(0,4),all.length?'오늘 생일인 분이 없습니다.':'처음 사용하는 기기에서는 아래에서 명단 파일을 선택하세요.');
+ const phoneCount=all.filter(p=>smsNumber(p[4])).length;
+ $('count').textContent='명단 관리 · '+all.length+'명 · 연락처 '+phoneCount+'명';
+ $('deviceTitle').textContent=all.length?'기기 연결':'파일 없이 명단 연결';
+ $('showCodes').hidden=!all.length;
+ $('receive').hidden=all.length>0&&phoneCount>0&&matchMedia('(min-width: 800px)').matches;
+ $('deviceHelp').textContent=all.length?'이 기기에 저장된 명단과 연락처만 전송합니다. 발송 기록은 각 기기에 남습니다.':'컴퓨터의 생일 앱에서 ‘아이폰으로 명단 보내기’를 누른 뒤 이 버튼으로 QR을 비춰 주세요.';
+ list($('todayList'),all.filter(p=>birthday(p,+now.slice(0,4))===now),+now.slice(0,4),all.length?'오늘 생일인 분이 없습니다.':'처음 한 번만 명단을 연결해 주세요.');
  $('ml').textContent=year+'년 '+month+'월';
  const rows=all.filter(p=>+p[1].slice(0,2)===month).sort((a,b)=>a[1].localeCompare(b[1]));
  const pending=rows.filter(p=>birthday(p,year)<=now&&!record(p,year));
@@ -477,6 +500,111 @@ function refresh(){
  now=d;render()
 }
 window.addEventListener('focus',refresh);setInterval(refresh,60000);
+
+const pair=$('pair');
+let run=0,stream=null,loop,expiry;
+function endPair(){
+ ++run;clearTimeout(loop);clearTimeout(expiry);
+ if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;
+ $('camera').srcObject=null;$('camera').hidden=true;
+ $('showFrame').width=1;$('showFrame').hidden=true;
+ if(pair.open)pair.close()
+}
+$('stopPair').onclick=endPair;
+pair.oncancel=endPair;
+window.addEventListener('pagehide',endPair);
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&pair.open&&stream)endPair()});
+function startPair(title,hint){
+ endPair();$('pairTitle').textContent=title;$('pairHint').textContent=hint;
+ $('pairProgress').textContent='준비하고 있습니다.';pair.showModal();
+ expiry=setTimeout(endPair,180000);return run
+}
+function failPair(message){endPair();$('deviceHelp').textContent=message}
+async function transform(bytes,codec){
+ const reader=new Blob([bytes]).stream().pipeThrough(codec).getReader();
+ let length=0;const parts=[];
+ for(;;){const {done,value}=await reader.read();if(done)break;
+ length+=value.length;if(length>300000){reader.cancel();throw Error()}parts.push(value)}
+ return new Uint8Array(await new Blob(parts).arrayBuffer())
+}
+async function fingerprint(bytes){
+ return new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)).slice(0,10)
+}
+async function frames(members){
+ const bytes=await transform(new TextEncoder().encode(JSON.stringify({members})),new CompressionStream('gzip'));
+ const mark=await fingerprint(bytes),n=Math.ceil(bytes.length/390);
+ if(!n||n>120)throw Error();
+ return Array.from({length:n},(_,i)=>new Uint8Array([66,68,89,1,n,i,...mark,...bytes.slice(390*i,390*i+390)]))
+}
+function paintFrame(frame){
+ const qr=drawCode(15,'M');qr.addData(String.fromCharCode(...frame),'Byte');qr.make();
+ const c=$('showFrame'),g=c.getContext('2d'),n=qr.getModuleCount(),step=8;
+ c.width=c.height=(n+8)*step;g.fillStyle='white';g.fillRect(0,0,c.width,c.height);
+ g.fillStyle='black';for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(qr.isDark(y,x))g.fillRect((x+4)*step,(y+4)*step,step,step)
+}
+$('showCodes').onclick=async()=>{
+ if(!data.members.length)return;
+ const token=startPair('아이폰으로 명단 보내기','아이폰에서 같은 사이트의 ‘카메라로 명단 받기’를 누르세요. 바뀌는 QR 전체가 보이도록 비추세요. 연락처가 포함되어 있으니 다른 사람에게 보여주지 마세요.');
+ try{
+  const seq=await frames(data.members);if(token!==run)return;
+  let i=0;$('showFrame').hidden=false;
+  function next(){
+   if(token!==run)return;paintFrame(seq[i]);
+   $('pairProgress').textContent=(i+1)+' / '+seq.length+' · 자동 반복 · 3분 뒤 닫힘';
+   i=(i+1)%seq.length;loop=setTimeout(next,480)
+  }
+  next()
+ }catch(e){if(token===run)failPair('코드를 만들지 못했습니다. 최신 Chrome에서 다시 열어 주세요.')}
+};
+async function collect(packet,state){
+ if(!packet||packet.length<17||packet.length>406||packet[0]!==66||packet[1]!==68||packet[2]!==89||packet[3]!==1)return;
+ const n=packet[4],i=packet[5],signature=packet.slice(6,16).join('.');
+ if(n<1||n>120||i>=n)return;
+ if(!state.chunks){state.chunks=new Map();state.n=n;state.sig=signature}
+ if(state.sig!==signature||state.n!==n||state.chunks.has(i))return;
+ state.chunks.set(i,new Uint8Array(packet.slice(16)));
+ $('pairProgress').textContent=state.chunks.size+' / '+n+' · 받는 중';
+ if(state.chunks.size!==n)return;
+ const all=new Uint8Array(await new Blob(Array.from({length:n},(_,j)=>state.chunks.get(j))).arrayBuffer());
+ if((await fingerprint(all)).join('.')!==signature)throw Error();
+ const obj=JSON.parse(new TextDecoder().decode(await transform(all,new DecompressionStream('gzip'))));
+ if(!Array.isArray(obj.members)||!obj.members.length)throw Error();
+ return obj.members
+}
+$('receive').onclick=async()=>{
+ const token=startPair('카메라로 명단 받기','컴퓨터에서 ‘아이폰으로 명단 보내기’를 누른 뒤 바뀌는 QR을 계속 비춰 주세요. 놓친 부분은 다음 반복에서 자동으로 받습니다.');
+ const v=$('camera'),c=document.createElement('canvas'),g=c.getContext('2d',{willReadFrequently:true}),state={};
+ try{
+  const live=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:1280}}});
+  if(token!==run){live.getTracks().forEach(t=>t.stop());return}
+  stream=live;v.srcObject=live;v.hidden=false;await v.play();
+  if(token!==run)return;
+  $('pairProgress').textContent='QR 네 모서리가 모두 보이게 비춰 주세요.';
+  c.width=c.height=720;
+  async function scan(){
+   if(token!==run)return;
+   try{
+    const w=v.videoWidth,h=v.videoHeight,size=Math.min(w,h);
+    if(size){
+     g.drawImage(v,(w-size)/2,(h-size)/2,size,size,0,0,720,720);
+     const qr=readCode(g.getImageData(0,0,720,720).data,720,720,{inversionAttempts:'dontInvert'});
+     if(qr){
+      const members=await collect(qr.binaryData,state);if(token!==run)return;
+      if(members){
+       endPair();
+       try{importData({members,contactSetup:1});$('deviceHelp').textContent=$('notice').textContent;if(data.members.length)$('manage').open=false}
+       catch(e){$('deviceHelp').textContent='저장에 실패했습니다. 명단을 확인해 주세요.'}
+       return
+      }
+     }
+    }
+    loop=setTimeout(scan,66)
+   }catch(e){if(token===run)failPair('읽기를 마치지 못했습니다. Safari에서 다시 시도해 주세요.')}
+  }
+  scan()
+ }catch(e){if(token===run)failPair('Safari에서 이 사이트의 카메라 접근을 허용한 뒤 다시 시도해 주세요.')}
+};
+
 recipient();render();generate()
 </script>
 </body></html>
